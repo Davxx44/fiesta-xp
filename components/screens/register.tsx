@@ -67,7 +67,14 @@ export function RegisterScreen() {
             }}
           />
         </label>
-        {preview ? <img src={preview} alt="Vista previa de tu foto" style={{ width: 88, height: 88, objectFit: "cover", borderRadius: "50%" }} /> : null}
+        {preview ? (
+          <span className="avatar tier-magenta" style={{ ["--size" as string]: "88px", ["--face" as string]: "#ff3d86" }}>
+            <span className="avatar-face">
+              <img src={preview} alt="Vista previa de tu foto" />
+            </span>
+            <span className="avatar-ring" aria-hidden="true" />
+          </span>
+        ) : null}
         {error ? (
           <p className="alert" role="alert">
             {error}

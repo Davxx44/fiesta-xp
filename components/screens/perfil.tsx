@@ -119,7 +119,7 @@ export function PerfilScreen() {
       <p className="kicker">Tu ficha</p>
       <div className="profile-head">
         <label className="avatar-btn">
-          <Avatar user={me} size={104} heart={Boolean(me.relationship)} alt={`Foto de ${me.username}`} />
+          <Avatar user={me} size={104} heart={Boolean(me.relationship)} tier={me.rank.tier} alt={`Foto de ${me.username}`} />
           <input
             type="file"
             accept="image/*"
@@ -132,7 +132,7 @@ export function PerfilScreen() {
             }}
           />
         </label>
-        <h1>{me.username}</h1>
+        <h1 title={me.username}>{me.username}</h1>
         <p className={`tier-${me.rank.tier}`}>
           {me.rank.name} · {formatXp(me.xp)}
         </p>

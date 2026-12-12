@@ -29,8 +29,8 @@ export function PersonScreen({ id }: { id: string }) {
         ← Ranking
       </Link>
       <div className="profile-head">
-        <Avatar user={user} size={104} heart={Boolean(user.relationship)} alt={`Foto de ${user.username}`} />
-        <h1>{user.username}</h1>
+        <Avatar user={user} size={104} heart={Boolean(user.relationship)} tier={user.rank.tier} alt={`Foto de ${user.username}`} />
+        <h1 title={user.username}>{user.username}</h1>
         <p className={`tier-${user.rank.tier}`}>
           Nv. {user.level} · {user.rank.name}
         </p>

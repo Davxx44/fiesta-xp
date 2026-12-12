@@ -103,9 +103,9 @@ export function AdminScreen() {
           {users.map((user) => (
             <li key={user.id}>
               <div className="feed-row">
-                <Avatar user={user} size={44} alt="" />
+                <Avatar user={user} size={44} tier={user.rank.tier} heart={Boolean(user.relationship)} alt="" />
                 <div>
-                  <p>
+                  <p className="ellipsis">
                     <strong>{user.username}</strong>
                     {user.admin ? " · admin" : ""}
                     {user.id === me.id ? " · tú" : ""}

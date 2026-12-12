@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { rememberRank } from "@/lib/client";
 import { formatXp, greeting } from "@/lib/format";
 import type { FeedItem, PublicUser } from "@/lib/types";
+import { Avatar } from "../avatar";
 import { FeedList, Lightbox, LoadError, Skeleton, VotePanel } from "../feed";
 import { IconList, IconMedal, IconPlus, IconRank } from "../icons";
 import { useGet } from "../use-get";
@@ -40,8 +41,13 @@ export function HomeScreen() {
 
   return (
     <>
-      <p className="kicker">{hello}</p>
-      <h1>{me.username}</h1>
+      <header className="hello">
+        <Avatar user={me} size={64} tier={me.rank.tier} heart={Boolean(me.relationship)} alt="" />
+        <div>
+          <p className="kicker">{hello}</p>
+          <h1 title={me.username}>{me.username}</h1>
+        </div>
+      </header>
       <section className="score" aria-label="Tu rango">
         <p className={`rank-name tier-${me.rank.tier}`}>{me.rank.name}</p>
         <p className="xp">
@@ -88,8 +94,13 @@ export function HomeScreen() {
           <ul className="feed">
             {data.openVotes.map((item) => (
               <li key={item.id}>
-                <p>{item.sentence}</p>
-                <p className="meta">{item.username}</p>
+                <div className="feed-row">
+                  <Avatar user={item} size={40} />
+                  <div>
+                    <p className="clamp">{item.sentence}</p>
+                    <p className="meta">{item.username}</p>
+                  </div>
+                </div>
                 {item.photoUrls[0] ? (
                   <div className="thumbs">
                     <button type="button" onClick={() => setPhoto({ src: item.photoUrls[0], alt: item.sentence })} aria-label="Ver foto de la propuesta">

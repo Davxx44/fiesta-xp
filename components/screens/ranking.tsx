@@ -25,7 +25,7 @@ export function RankingScreen() {
         {podium.map((user) => (
           <Link key={user.id} href={`/ranking/${user.id}`} className={user.place === 1 ? "first" : undefined}>
             <span className="place">{user.place}</span>
-            <Avatar user={user} size={user.place === 1 ? 84 : 64} heart={Boolean(user.relationship)} alt="" />
+            <Avatar user={user} size={user.place === 1 ? 84 : 64} heart={Boolean(user.relationship)} tier={user.rank.tier} alt="" />
             <span className="name">{user.username}</span>
             <span className="pts">{formatXp(user.xp)}</span>
           </Link>
@@ -36,7 +36,7 @@ export function RankingScreen() {
           <li key={user.id}>
             <Link href={`/ranking/${user.id}`}>
               <span className="pos">{user.place}</span>
-              <Avatar user={user} size={44} heart={Boolean(user.relationship)} alt="" />
+              <Avatar user={user} size={44} heart={Boolean(user.relationship)} tier={user.rank.tier} alt="" />
               <span className="who">
                 <strong>{user.username}</strong>
                 <span className={`meta tier-${user.rank.tier}`}>

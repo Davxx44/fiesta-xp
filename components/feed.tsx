@@ -128,9 +128,9 @@ export function FeedList({
       {items.map((item) => (
         <li key={item.id}>
           <div className="feed-row">
-            <Avatar user={item} size={44} heart={false} />
+            <Avatar user={item} size={44} />
             <div>
-              <p>{item.sentence}</p>
+              <p className="clamp">{item.sentence}</p>
               <p className="meta">
                 {formatWhen(item.createdAt)}
                 {item.status === "approved" && item.xpAwarded > 0 ? ` · +${formatXp(item.xpAwarded).replace(" XP", "")} XP` : ""}

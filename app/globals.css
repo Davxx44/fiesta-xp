@@ -34,6 +34,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 img { max-width: 100%; display: block; }
+.app { overflow-x: clip; }
 p { margin: 0; }
 h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.04em; margin: 0; }
 
@@ -177,38 +178,104 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .feed { list-style: none; margin: 0; padding: 0; }
 .feed li { padding: 14px 0; border-top: 1px solid var(--line); }
 .feed li.is-annulled { opacity: 0.5; }
-.feed-row { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
-.thumbs { display: flex; gap: 8px; margin-top: 10px; }
+.feed-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; min-width: 0; }
+.feed-row > div { min-width: 0; }
+.feed-row .clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ellipsis, .feed-row .meta, .who strong, .who .meta, .podium .name, .podium .pts, .peers button span, .profile-head h1, .hello h1 {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thumbs { display: flex; gap: 8px; margin-top: 10px; min-width: 0; }
 .thumbs button {
   width: 72px;
   height: 72px;
+  flex: 0 0 72px;
   padding: 0;
   border: 0;
   border-radius: 10px;
   overflow: hidden;
   background: var(--bg-2);
+  position: relative;
 }
-.thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.thumbs img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
 
 .vote { margin-top: 10px; display: grid; gap: 8px; }
 .vote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 .avatar {
+  --ring: var(--stone);
+  --face: var(--acid);
+  width: var(--size, 40px);
+  height: var(--size, 40px);
+  min-width: var(--size, 40px);
+  max-width: var(--size, 40px);
+  min-height: var(--size, 40px);
+  max-height: var(--size, 40px);
+  flex: 0 0 var(--size, 40px);
   position: relative;
+  display: block;
+  z-index: 0;
+}
+.avatar-face {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  flex: none;
+  background: var(--face);
   color: var(--acid-ink);
+}
+.avatar-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  object-position: center;
+}
+.avatar-initials {
   font-family: var(--display);
   font-weight: 700;
-  background: var(--acid);
+  font-size: calc(var(--size, 40px) * 0.34);
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
-.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ring), 0 0 8px color-mix(in srgb, var(--ring) 70%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.avatar.tier-stone { --ring: var(--stone); }
+.avatar.tier-magenta { --ring: var(--magenta); }
+.avatar.tier-acid { --ring: var(--acid); }
+.avatar.tier-gold { --ring: var(--gold); }
 .avatar .heart {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -216,12 +283,13 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   color: var(--magenta);
   display: grid;
   place-items: center;
+  box-shadow: 0 0 0 2px var(--bg);
 }
 
 .podium { display: grid; grid-template-columns: 1fr 1.12fr 1fr; gap: 8px; align-items: end; margin: 8px 0 18px; }
 .podium.count-1 { grid-template-columns: 1fr; }
 .podium.count-2 { grid-template-columns: 1fr 1fr; }
-.podium a { text-decoration: none; display: grid; justify-items: center; gap: 6px; min-height: 44px; }
+.podium a { text-decoration: none; display: grid; justify-items: center; gap: 6px; min-height: 44px; min-width: 0; max-width: 100%; }
 .podium .place { font-family: var(--display); font-size: 28px; line-height: 1; }
 .podium .first .place { color: var(--gold); font-size: 42px; }
 .podium .name { font-weight: 700; text-align: center; font-size: 14px; }
@@ -230,18 +298,19 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .board { list-style: none; margin: 0; padding: 0; }
 .board a {
   display: grid;
-  grid-template-columns: 28px auto 1fr auto;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 12px 0;
   border-top: 1px solid var(--line);
   text-decoration: none;
   min-height: 64px;
+  min-width: 0;
 }
 .board .pos { font-family: var(--display); color: var(--faint); }
-.board .who { display: grid; }
+.board .who { display: grid; min-width: 0; }
 .board .who strong { font-weight: 700; }
-.board .xp-col { text-align: right; font-weight: 700; color: var(--acid); font-variant-numeric: tabular-nums; }
+.board .xp-col { text-align: right; font-weight: 700; color: var(--acid); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .you { color: var(--acid); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 
 .ladder { list-style: none; margin: 18px 0 0; padding: 0; }
@@ -317,8 +386,8 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   color: var(--muted);
 }
 .previews { display: flex; gap: 8px; flex-wrap: wrap; }
-.previews figure { margin: 0; position: relative; }
-.previews img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.previews figure { margin: 0; position: relative; width: 72px; height: 72px; flex: 0 0 72px; border-radius: 10px; overflow: hidden; }
+.previews img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .previews button {
   position: absolute;
   top: 4px;
@@ -362,7 +431,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   width: 100%;
   min-height: 56px;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
   align-items: center;
   background: transparent;
@@ -371,9 +440,21 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   text-align: left;
   padding: 8px 0;
 }
+.peers button span { display: block; }
 
-.profile-head { display: grid; justify-items: center; text-align: center; gap: 8px; margin-bottom: 8px; }
-.avatar-btn { background: transparent; border: 0; padding: 0; border-radius: 50%; }
+.hello { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; min-width: 0; }
+.hello h1, .profile-head h1 { font-size: clamp(28px, 9vw, 40px); }
+.profile-head { display: grid; justify-items: center; text-align: center; gap: 8px; margin-bottom: 8px; width: 100%; min-width: 0; }
+.profile-head p { max-width: 100%; }
+.avatar-btn {
+  display: inline-grid;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  line-height: 0;
+  position: relative;
+}
 
 .tabbar {
   position: fixed;
@@ -441,6 +522,12 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .empty { padding: 18px 0; display: grid; gap: 8px; }
 .link { color: var(--magenta); font-weight: 700; text-decoration: none; }
 .back { display: inline-block; margin-bottom: 12px; color: var(--faint); text-decoration: none; font-weight: 700; font-size: 14px; }
+
+@media (max-width: 380px) {
+  .podium .avatar { --size: 56px !important; }
+  .podium .first .avatar { --size: 68px !important; }
+  .podium .first .place { font-size: 32px; }
+}
 
 @media (min-width: 800px) {
   .app { border-inline: 1px solid var(--line); }
