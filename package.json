@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test lib/game.test.ts lib/validate.test.ts lib/flow.test.ts"
+    "test": "tsx --test lib/game.test.ts lib/validate.test.ts lib/nights.test.ts lib/highlights.test.ts lib/flow.test.ts"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

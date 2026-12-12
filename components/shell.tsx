@@ -5,11 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublicUser } from "@/lib/types";
 import { useGet } from "./use-get";
-import { IconHome, IconMedal, IconPlus, IconRank, IconShield, IconUser } from "./icons";
+import { IconCamera, IconHome, IconMedal, IconPlus, IconRank, IconShield, IconUser } from "./icons";
 
 const tabs = [
   { href: "/", label: "Inicio", icon: IconHome, match: (path: string) => path === "/" },
   { href: "/ranking", label: "Ranking", icon: IconRank, match: (path: string) => path.startsWith("/ranking") },
+  { href: "/highlights", label: "Noches", icon: IconCamera, match: (path: string) => path.startsWith("/highlights") },
   { href: "/rango", label: "Rango", icon: IconMedal, match: (path: string) => path.startsWith("/rango") },
   { href: "/canjear", label: "Canjear", icon: IconPlus, match: (path: string) => path.startsWith("/canjear") },
   { href: "/perfil", label: "Perfil", icon: IconUser, match: (path: string) => path.startsWith("/perfil") },

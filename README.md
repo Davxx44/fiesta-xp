@@ -68,6 +68,14 @@ El XP es la suma de canjeos aprobados que no estén anulados, más el bonus de r
 
 Las fotos se reducen en el móvil (lado máximo 1280 px, JPEG) antes de subirlas. El servidor rechaza lo que no sea JPG, PNG o WebP y lo que pase de 4,5 MB.
 
+## Highlights
+
+En **Noches** cualquiera sube fotos y vídeos de la salida. Una noche va de las 10:00 a las 09:59 del día siguiente, hora de Madrid: lo de las 23:00 del sábado y lo de las 02:00 del domingo es la misma «Noche del sábado». La hora sale del EXIF de la foto si existe; si no, de la fecha del archivo. Se puede corregir la noche antes de subir, y también moverla después.
+
+Los vídeos no pasan por la función de Vercel (el cuerpo se corta cerca de 4,5 MB). El navegador los sube directo a Blob con un token que solo se da si hay sesión, y solo acepta MP4, MOV o WebM de como mucho **50 MB**. En el móvil, además, se rechazan los de más de **60 s**. En el servidor, MP4 y MOV se vuelven a medir. Las fotos se comprimen como el resto. Cada highlight es su propio JSON bajo el prefijo secreto.
+
+En local, sin token de Blob, el vídeo se guarda en la memoria del proceso para poder probar. En Vercel hace falta el token.
+
 ## Panel admin
 
 Quien se registra el primero es admin. Desde **Admin** puede anular un canjeo (deja de sumar XP y desaparece del muro), cerrar un MVP en votación, cambiar la contraseña de alguien, dar o quitar admin y borrar una cuenta. Siempre tiene que quedar al menos un admin. La API lo comprueba en el servidor: entrar a `/admin` sin serlo no sirve.

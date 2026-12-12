@@ -5,7 +5,7 @@ import { api } from "@/lib/client";
 import { ACTIONS } from "@/lib/game";
 import type { AdminClaim, PublicUser } from "@/lib/types";
 import { Avatar } from "../avatar";
-import { LoadError, Skeleton } from "../feed";
+import { Lightbox, LoadError, Skeleton } from "../feed";
 import { useGet } from "../use-get";
 
 type Overview = { me: PublicUser; users: PublicUser[]; claims: AdminClaim[] };
@@ -17,6 +17,9 @@ export function AdminScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [proofType, setProofType] = useState<"todas" | AdminClaim["type"]>("todas");
+  const [showAnnulled, setShowAnnulled] = useState(false);
+  const [openProof, setOpenProof] = useState<{ url: string; claim: AdminClaim } | null>(null);
 
   if (query.loading) return <Skeleton />;
   if (!query.data) return <LoadError message={query.error ?? "No se ha podido abrir el panel"} onRetry={query.reload} />;
@@ -47,6 +50,40 @@ export function AdminScreen() {
           {error}
         </p>
       ) : null}
+
+      <section className="section">
+        <h2>Pruebas</h2>
+        <div className="chips" role="tablist" aria-label="Tipo de prueba">
+          {(["todas", "cerveza", "chupito", "cubata", "lio", "mvp"] as const).map((type) => {
+            const count = claims.reduce((sum, claim) => {
+              if (type !== "todas" && claim.type !== type) return sum;
+              if (!showAnnulled && claim.annulment) return sum;
+              return sum + claim.photoUrls.length;
+            }, 0);
+            const label = type === "todas" ? "Todas" : ACTIONS[type].label;
+            return (
+              <button key={type} className={proofType === type ? "chip on" : "chip"} type="button" onClick={() => setProofType(type)}>
+                {label} {count}
+              </button>
+            );
+          })}
+        </div>
+        <button className={showAnnulled ? "chip on" : "chip"} type="button" onClick={() => setShowAnnulled((value) => !value)}>
+          {showAnnulled ? "Ocultar anulados" : "Ver anulados"}
+        </button>
+        <div className="proof-grid">
+          {claims.flatMap((claim) =>
+            claim.photoUrls.map((url, photoIndex) => ({ claim, url, photoIndex })),
+          )
+            .filter((tile) => (proofType === "todas" || tile.claim.type === proofType) && (showAnnulled || !tile.claim.annulment))
+            .map((tile) => (
+              <button key={`${tile.claim.id}-${tile.photoIndex}`} type="button" onClick={() => setOpenProof(tile)}>
+                <img src={tile.url} alt="" />
+                <span className="flag">{tile.claim.annulment ? "Anulado" : `x${tile.claim.quantity}`}</span>
+              </button>
+            ))}
+        </div>
+      </section>
 
       <section className="section">
         <h2>Canjeos</h2>
@@ -158,6 +195,40 @@ export function AdminScreen() {
           ))}
         </ul>
       </section>
+      {openProof ? (
+        <div className="proof-sheet" role="dialog" aria-modal="true" aria-label="Prueba">
+          <button className="btn btn-ghost" type="button" onClick={() => setOpenProof(null)}>
+            Cerrar
+          </button>
+          <img src={openProof.url} alt="" />
+          <p>{openProof.claim.sentence}</p>
+          <p className="meta">
+            {ACTIONS[openProof.claim.type].label} · x{openProof.claim.quantity}
+            {openProof.claim.annulment ? " · Anulado" : ""}
+            {openProof.claim.annulment?.reason ? ` · ${openProof.claim.annulment.reason}` : ""}
+          </p>
+          {openProof.claim.annulment ? null : (
+            <div className="stack">
+              <label className="field">
+                <span>Motivo (opcional)</span>
+                <input
+                  value={reason[openProof.claim.id] ?? ""}
+                  maxLength={200}
+                  onChange={(event) => setReason((current) => ({ ...current, [openProof.claim.id]: event.target.value }))}
+                />
+              </label>
+              <button
+                className="btn btn-acid"
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void run(openProof.claim.id, { action: "annul", claimId: openProof.claim.id, reason: reason[openProof.claim.id] ?? "" }).then(() => setOpenProof(null))}
+              >
+                Anular canjeo
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
     </>
   );
 }

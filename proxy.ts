@@ -3,7 +3,12 @@ import type { NextRequest } from "next/server";
 import { COOKIE_NAME, readUserId } from "./lib/jwt";
 
 const PUBLIC_PAGES = new Set(["/login", "/register"]);
-const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/register", "/api/auth/logout"]);
+const PUBLIC_API = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/logout",
+  "/api/highlights/upload",
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

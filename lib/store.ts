@@ -14,8 +14,8 @@ import { AlreadyExistsError, ConflictError, SecretMissingError, StorageConfigErr
  * primer admin) stay a single pathname with allowOverwrite: false. Existence
  * of those locks is checked with head(), which also skips the CDN.
  *
- * Photos stay at images/<userId>/<uuid>.<ext> and their URLs are the only
- * blob URLs returned to the client.
+ * Photos and highlight media stay at images/ and highlights-media/.
+ * Those URLs are the only blob URLs returned to the client.
  *
  * d/<hmac>/users/<id>/<stamp>.json
  * d/<hmac>/claims/<id>/<stamp>.json
@@ -25,6 +25,7 @@ import { AlreadyExistsError, ConflictError, SecretMissingError, StorageConfigErr
  * d/<hmac>/mvp-pending/<userId>.json
  * d/<hmac>/annulments/<claimId>.json
  * d/<hmac>/bootstrap/admin.json
+ * d/<hmac>/highlights/<id>/<stamp>.json
  */
 
 type MemBlob = {
@@ -73,7 +74,7 @@ function assertLogical(pathname: string) {
 
 function physical(logical: string) {
   assertLogical(logical);
-  if (logical.startsWith("images/")) return logical;
+  if (logical.startsWith("images/") || logical.startsWith("highlights-media/")) return logical;
   return `${dataPrefix()}/${logical}`;
 }
 
@@ -201,7 +202,7 @@ async function deletePhysical(pathname: string) {
 
 export async function readJson<T>(logical: string): Promise<{ data: T; etag: string } | null> {
   assertConfigured();
-  if (logical.startsWith("images/")) return null;
+  if (logical.startsWith("images/") || logical.startsWith("highlights-media/")) return null;
   if (isLock(logical)) {
     const pathname = physical(logical);
     if (usesMemoryStore()) return readBody<T>(pathname);
@@ -254,7 +255,9 @@ export async function writeJson(
 
 export async function writeBytes(pathname: string, bytes: Buffer, contentType: string) {
   assertLogical(pathname);
-  if (!pathname.startsWith("images/")) throw new Error("Las fotos van en images/");
+  if (!pathname.startsWith("images/") && !pathname.startsWith("highlights-media/")) {
+    throw new Error("Los archivos van en images/ o highlights-media/");
+  }
   await putPublic(pathname, bytes, contentType, false);
   if (usesMemoryStore()) {
     return { url: `data:${contentType};base64,${bytes.toString("base64")}`, pathname };
@@ -266,7 +269,7 @@ export async function writeBytes(pathname: string, bytes: Buffer, contentType: s
 export async function remove(logical: string) {
   assertConfigured();
   if (!logical || logical.includes("..")) return;
-  if (logical.startsWith("images/")) {
+  if (logical.startsWith("images/") || logical.startsWith("highlights-media/")) {
     await deletePhysical(logical);
     return;
   }
@@ -284,7 +287,7 @@ function logicalFromListed(pathname: string, prefix: string): string | null {
   const rest = pathname.slice(root.length);
   if (!rest.startsWith(prefix)) return null;
   if (isLock(rest)) return rest;
-  const generation = rest.match(/^(users|claims|ratelimit)\/([^/]+)\/[^/]+\.json$/);
+  const generation = rest.match(/^(users|claims|ratelimit|highlights)\/([^/]+)\/[^/]+\.json$/);
   if (generation) return `${generation[1]}/${generation[2]}.json`;
   const vote = rest.match(/^votes\/([^/]+)\/([^/]+)\/[^/]+\.json$/);
   if (vote) return `votes/${vote[1]}/${vote[2]}.json`;

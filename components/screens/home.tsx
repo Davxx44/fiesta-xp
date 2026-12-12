@@ -7,7 +7,7 @@ import { formatXp, greeting } from "@/lib/format";
 import type { FeedItem, PublicUser } from "@/lib/types";
 import { Avatar } from "../avatar";
 import { FeedList, Lightbox, LoadError, Skeleton, VotePanel } from "../feed";
-import { IconList, IconMedal, IconPlus, IconRank } from "../icons";
+import { IconCamera, IconList, IconMedal, IconPlus, IconRank } from "../icons";
 import { useGet } from "../use-get";
 
 type HomeData = { me: PublicUser; feed: FeedItem[]; openVotes: FeedItem[] };
@@ -70,6 +70,10 @@ export function HomeScreen() {
       </section>
 
       <nav className="jumps" aria-label="Accesos">
+        <Link href="/highlights">
+          <IconCamera size={20} />
+          Noches
+        </Link>
         <Link href="/canjear">
           <IconPlus size={20} />
           Canjear

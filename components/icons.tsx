@@ -127,3 +127,12 @@ export function IconCrown({ size }: Props) {
     </svg>
   );
 }
+
+export function IconCamera({ size }: Props) {
+  return (
+    <svg {...svg(size)}>
+      <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </svg>
+  );
+}

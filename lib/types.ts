@@ -103,6 +103,27 @@ export type AnnulmentRecord = {
   createdAt: string;
 };
 
+export type HighlightView = {
+  id: string;
+  userId: string;
+  username: string;
+  avatarUrl: string | null;
+  kind: "image" | "video";
+  url: string;
+  posterUrl: string | null;
+  capturedAt: string;
+  nightKey: string;
+  nightLabel: string;
+  canDelete: boolean;
+};
+
+export type NightSummary = {
+  nightKey: string;
+  label: string;
+  count: number;
+  covers: string[];
+};
+
 export type AdminClaim = {
   id: string;
   userId: string;
