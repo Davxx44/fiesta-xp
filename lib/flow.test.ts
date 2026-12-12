@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountFor, authenticate, castVote, createClaim, registerUser, setRelationship } from "./domain";
+import {
+  accountFor,
+  adminOverview,
+  adminResetPassword,
+  annulClaim,
+  authenticate,
+  castVote,
+  createClaim,
+  feedFor,
+  registerUser,
+  removeUser,
+  setRelationship,
+  setUserAdmin,
+} from "./domain";
 import { resetMemoryStore } from "./store";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -85,4 +98,23 @@ test("claims, votes and relationship rules persist per record", async () => {
   await setRelationship(ana.id, null);
   const single = await accountFor(ana.id);
   assert.equal(single.me.relationship, null);
+  assert.equal(single.me.admin, true);
+  assert.equal((await accountFor(luis.id)).me.admin, false);
+  assert.equal(JSON.stringify(single).includes("passwordHash"), false);
+  await assert.rejects(() => adminOverview(luis.id), /admin/);
+
+  await annulClaim(ana.id, round.claim.id, "foto de otra noche");
+  const afterAnnul = await accountFor(ana.id);
+  assert.equal(afterAnnul.me.xp, 300);
+  assert.equal(afterAnnul.me.stats.cubata, 0);
+  const wall = await feedFor(ana.id);
+  assert.equal(wall.feed.some((item) => item.id === round.claim.id), false);
+
+  await adminResetPassword(ana.id, luis.id, "nueva12345");
+  await authenticate("Luis", "nueva12345", "203.0.113.30");
+  await setUserAdmin(ana.id, luis.id, true);
+  await setUserAdmin(luis.id, ana.id, false);
+  await assert.rejects(() => setUserAdmin(luis.id, luis.id, false), /al menos un admin/);
+  await removeUser(luis.id, ana.id);
+  await assert.rejects(() => accountFor(ana.id), /sesión|no está|no vale/);
 });

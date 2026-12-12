@@ -49,23 +49,28 @@ npm run build
 
 ## Cómo se guardan los datos
 
-Cada cosa es su propio blob. No hay un JSON único que se lea, se modifique y se vuelva a escribir (eso se pisa cuando dos personas canjean a la vez).
+El Blob store de Vercel es **público o privado para siempre**, según se cree. Esta app funciona con un store **público** (el de `fiesta-xp-blob`). Todo `put` usa `access: 'public'`. Un store público rechaza las lecturas `private` con `400 Bad Request`, y también rechaza `cache=0`, que es la única forma del SDK de saltarse la CDN.
 
-| Ruta | Qué es |
+Los JSON (cuentas, con el hash de la contraseña, canjeos, votos, anulaciones) no van en una ruta adivinable. Cuelgan de un prefijo `d/<hmac>` calculado con HMAC-SHA256 a partir de `SESSION_SECRET`. Esas URLs no se envían al cliente. Si cambias `SESSION_SECRET`, la app deja de ver los datos antiguos: siguen en el store, bajo el prefijo viejo.
+
+| Ruta lógica | Qué es |
 | --- | --- |
-| `users/<id>.json` | Cuenta. Contraseña con bcrypt. Blob privado. |
-| `usernames/<nombre>.json` | Candado del nombre, sin sobrescribir. Así no hay dos «Ana». |
-| `claims/<id>.json` | Un canjeo. |
-| `votes/<claimId>/<voterId>.json` | Un voto. Se puede cambiar mientras la votación sigue abierta. |
+| `users/<id>/<versión>.json` | Cuenta. Cada cambio es un blob nuevo; `list()` (la API, no la CDN) elige el más reciente y borra el anterior. Así no se lee una versión caducada. |
+| `usernames/<nombre>.json` | Candado del nombre, un solo blob, sin sobrescribir. La existencia se mira con `head()`. |
+| `claims/<id>/<versión>.json` | Un canjeo. Igual que las cuentas: versión nueva en cada cambio. |
+| `votes/<claimId>/<voterId>/<versión>.json` | Un voto. |
+| `annulments/<claimId>.json` | Anulación de un canjeo. Un blob propio, sin tocar el canjeo a la vez que otra persona. |
 | `mvp-pending/<userId>.json` | Como mucho un MVP pendiente por persona. |
-| `ratelimit/<cubo>.json` | Ventana corta de intentos. |
-| `images/<userId>/<uuid>.jpg` | Foto de perfil o prueba. Blob público, ruta imposible de adivinar. |
+| `bootstrap/admin.json` | Lo crea quien se registra primero y así queda como admin. |
+| `images/<userId>/<uuid>.jpg` | Foto. URL pública. El UUID no se puede adivinar. |
 
-El XP no se guarda en un contador. Se suma al vuelo: canjeos aprobados más el bonus de relación. El ranking sale de listar usuarios y canjeos. Hay una caché en memoria de unos 10 segundos por instancia; cada escritura la tira.
-
-`put` usa `addRandomSuffix: false`. Los candados de nombre y de MVP van con `allowOverwrite: false`. El resto de actualizaciones pisa el blob de esa persona o de ese canjeo, no un archivo compartido.
+El XP es la suma de canjeos aprobados que no estén anulados, más el bonus de relación. Hay una caché en memoria de unos 10 segundos por instancia.
 
 Las fotos se reducen en el móvil (lado máximo 1280 px, JPEG) antes de subirlas. El servidor rechaza lo que no sea JPG, PNG o WebP y lo que pase de 4,5 MB.
+
+## Panel admin
+
+Quien se registra el primero es admin. Desde **Admin** puede anular un canjeo (deja de sumar XP y desaparece del muro), cerrar un MVP en votación, cambiar la contraseña de alguien, dar o quitar admin y borrar una cuenta. Siempre tiene que quedar al menos un admin. La API lo comprueba en el servidor: entrar a `/admin` sin serlo no sirve.
 
 ## Reglas de juego
 
@@ -86,4 +91,5 @@ La sesión es una cookie `HttpOnly` firmada con `jose` (30 días). Sin sesión s
 - El límite de intentos es ligero: dos peticiones en el mismo instante pueden colarse una de más.
 - Pensada para un grupo de unas 5 a 30 personas. Cada canjeo es un blob, así que un muro de miles de fotos se vuelve lento al listar.
 - Algunas fotos HEIC del iPhone no se pueden leer en todos los navegadores. En ese caso, prueba con JPG.
-- Las fotos públicas no piden cookie. La ruta lleva un UUID. Las cuentas, con el hash de la contraseña, son blobs privados y solo las lee el servidor.
+- Las fotos son públicas y la ruta lleva un UUID. Los JSON también están en el store público, pero bajo un prefijo que sale de `SESSION_SECRET` y que el cliente no recibe. Quien no tenga el secreto no puede pedir esas URLs.
+- No rotes `SESSION_SECRET` si ya hay cuentas: el prefijo cambia y la app no las encuentra.

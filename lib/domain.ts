@@ -17,6 +17,8 @@ import { hitLimit, ipBucket } from "./ratelimit";
 import { listJson, readJson, remove, writeJson } from "./store";
 import type {
   ActionType,
+  AdminClaim,
+  AnnulmentRecord,
   ClaimRecord,
   ClaimStatus,
   FeedItem,
@@ -39,6 +41,7 @@ type Snap = {
   users: UserRecord[];
   claims: ClaimRecord[];
   votes: VoteRecord[];
+  annulled: Map<string, AnnulmentRecord>;
 };
 
 let cache: Snap | null = null;
@@ -160,6 +163,11 @@ async function resolvePending(snap: Snap) {
       nowMs: snap.now,
     });
     if (decision === "pending") continue;
+    if (snap.annulled.has(claim.id)) {
+      const held = await readJson<{ claimId: string }>(`mvp-pending/${claim.userId}.json`);
+      if (held?.data.claimId === claim.id) await remove(`mvp-pending/${claim.userId}.json`);
+      continue;
+    }
     claim.status = decision;
     claim.resolvedAt = new Date(snap.now).toISOString();
     claim.xpAwarded = decision === "approved" ? actionXp("mvp", claim.quantity) : 0;
@@ -171,10 +179,11 @@ async function resolvePending(snap: Snap) {
 
 async function load(force = false): Promise<Snap> {
   if (!force && cache && Date.now() - cache.at < CACHE_MS) return cache;
-  const [userRows, claimRows, voteRows] = await Promise.all([
+  const [userRows, claimRows, voteRows, annulRows] = await Promise.all([
     listJson<UserRecord>("users/"),
     listJson<ClaimRecord>("claims/"),
     listJson<VoteRecord>("votes/"),
+    listJson<AnnulmentRecord>("annulments/"),
   ]);
   const snap: Snap = {
     at: Date.now(),
@@ -186,16 +195,34 @@ async function load(force = false): Promise<Snap> {
     votes: voteRows
       .filter((row) => /^votes\/[^/]+\/[^/]+\.json$/.test(row.pathname) && isVote(row.data))
       .map((row) => row.data),
+    annulled: new Map(
+      annulRows
+        .filter((row) => directJson("annulments/", row.pathname) && row.data?.claimId)
+        .map((row) => [row.data.claimId, row.data]),
+    ),
   };
+  if (snap.users.length > 0 && !snap.users.some((user) => user.admin)) {
+    const oldest = [...snap.users].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    oldest.admin = true;
+    await writeJson(`users/${oldest.id}.json`, oldest, { overwrite: true });
+  }
   await resolvePending(snap);
   snap.at = Date.now();
   cache = snap;
   return snap;
 }
 
+function counts(claim: ClaimRecord, snap: Snap) {
+  return claim.status === "approved" && !snap.annulled.has(claim.id);
+}
+
+function visibleClaims(snap: Snap) {
+  return sortedClaims(snap).filter((claim) => !snap.annulled.has(claim.id));
+}
+
 function buildPublic(user: UserRecord, snap: Snap): PublicUser {
   const xpFromClaims = snap.claims
-    .filter((claim) => claim.userId === user.id && claim.status === "approved")
+    .filter((claim) => claim.userId === user.id && counts(claim, snap))
     .reduce((sum, claim) => sum + (Number.isFinite(claim.xpAwarded) ? claim.xpAwarded : 0), 0);
   const startedAt = user.relationship?.startedAt ?? null;
   const weeks = relationshipWeeks(startedAt, snap.now);
@@ -204,7 +231,7 @@ function buildPublic(user: UserRecord, snap: Snap): PublicUser {
   const ranked = rankForXp(xp);
   const stats: PublicUser["stats"] = { cerveza: 0, chupito: 0, cubata: 0, lio: 0, mvp: 0 };
   for (const claim of snap.claims) {
-    if (claim.userId !== user.id || claim.status !== "approved") continue;
+    if (claim.userId !== user.id || !counts(claim, snap)) continue;
     stats[claim.type] += claim.quantity;
   }
   const relationship = user.relationship
@@ -220,6 +247,7 @@ function buildPublic(user: UserRecord, snap: Snap): PublicUser {
     id: user.id,
     username: user.username,
     avatarUrl: user.avatarUrl,
+    admin: user.admin === true,
     xp,
     level: ranked.level,
     rank: ranked.current,
@@ -324,6 +352,13 @@ export async function registerUser(input: {
   let photo: { url: string; pathname: string } | null = null;
   try {
     if (input.image) photo = await storeImage(id, input.image.bytes, input.image.type);
+    let admin = false;
+    try {
+      await writeJson("bootstrap/admin.json", { userId: id }, { overwrite: false });
+      admin = true;
+    } catch (error) {
+      if (!(error instanceof AlreadyExistsError)) throw error;
+    }
     const user: UserRecord = {
       id,
       username: parsed.display,
@@ -332,9 +367,15 @@ export async function registerUser(input: {
       avatarUrl: photo?.url ?? null,
       avatarPath: photo?.pathname ?? null,
       createdAt: new Date().toISOString(),
+      admin,
       relationship: null,
     };
-    await writeJson(`users/${id}.json`, user, { overwrite: false });
+    try {
+      await writeJson(`users/${id}.json`, user, { overwrite: false });
+    } catch (error) {
+      if (admin) await remove("bootstrap/admin.json").catch(() => undefined);
+      throw error;
+    }
     bust();
     return user;
   } catch (error) {
@@ -369,10 +410,10 @@ export async function authenticate(usernameInput: unknown, passwordInput: unknow
 
 export async function homeFor(userId: string) {
   const { profile, snap } = await publicOf(userId);
-  const feed = sortedClaims(snap)
+  const feed = visibleClaims(snap)
     .slice(0, 5)
     .map((claim) => toFeed(claim, snap, userId));
-  const openVotes = sortedClaims(snap)
+  const openVotes = visibleClaims(snap)
     .filter((claim) => claim.type === "mvp" && claim.status === "pending" && claim.userId !== userId)
     .map((claim) => toFeed(claim, snap, userId))
     .filter((item) => item.vote?.canVote && item.vote.myVote == null);
@@ -392,7 +433,7 @@ export async function userDetail(id: string, viewerId: string) {
   const snap = await load();
   const user = snap.users.find((candidate) => candidate.id === id);
   if (!user) throw new AppError("Esa persona no está.", 404);
-  const feed = sortedClaims(snap)
+  const feed = visibleClaims(snap)
     .filter((claim) => claim.userId === id)
     .map((claim) => toFeed(claim, snap, viewerId));
   return { user: buildPublic(user, snap), feed };
@@ -400,7 +441,7 @@ export async function userDetail(id: string, viewerId: string) {
 
 export async function feedFor(viewerId: string) {
   const snap = await load();
-  return { feed: sortedClaims(snap).map((claim) => toFeed(claim, snap, viewerId)) };
+  return { feed: visibleClaims(snap).map((claim) => toFeed(claim, snap, viewerId)) };
 }
 
 export async function accountFor(userId: string) {
@@ -630,4 +671,140 @@ export async function setRelationship(userId: string, partnerId: string | null) 
     peers: peersFor(after.user, after.snap.users),
     rankUp: rankDelta(before, after.profile),
   };
+}
+
+async function requireAdmin(userId: string) {
+  const row = await mustUser(userId);
+  if (row.data.admin !== true) throw new AppError("Solo un admin puede hacer eso.", 403);
+  return row;
+}
+
+async function mustExisting(userId: string) {
+  const row = await readJson<UserRecord>(`users/${userId}.json`);
+  if (!row || !isUser(row.data) || row.data.id !== userId) throw new AppError("Esa persona no está.", 404);
+  return row;
+}
+
+function adminCount(users: UserRecord[]) {
+  return users.filter((user) => user.admin === true).length;
+}
+
+export async function adminOverview(adminId: string) {
+  await requireAdmin(adminId);
+  const snap = await load(true);
+  const me = snap.users.find((user) => user.id === adminId);
+  if (!me) throw new AppError("Tu sesión ya no vale. Entra otra vez.", 401);
+  const claims: AdminClaim[] = sortedClaims(snap).map((claim) => {
+    const author = snap.users.find((user) => user.id === claim.userId);
+    const annulment = snap.annulled.get(claim.id) ?? null;
+    const username = author?.username ?? "Alguien";
+    return {
+      id: claim.id,
+      userId: claim.userId,
+      username,
+      type: claim.type,
+      quantity: claim.quantity,
+      status: claim.status,
+      xpAwarded: counts(claim, snap) ? claim.xpAwarded : 0,
+      createdAt: claim.createdAt,
+      sentence: claimSentence(username, claim.type, claim.quantity, claim.status),
+      photoUrls: claim.photoUrls,
+      annulment: annulment ? { reason: annulment.reason, createdAt: annulment.createdAt } : null,
+    };
+  });
+  return {
+    users: snap.users
+      .map((user) => buildPublic(user, snap))
+      .sort((a, b) => a.username.localeCompare(b.username, "es", { sensitivity: "base" })),
+    claims,
+    me: buildPublic(me, snap),
+  };
+}
+
+export async function annulClaim(adminId: string, claimId: string, reason: unknown) {
+  await requireAdmin(adminId);
+  const claim = await readJson<ClaimRecord>(`claims/${claimId}.json`);
+  if (!claim || !isClaim(claim.data)) throw new AppError("Ese canjeo no está.", 404);
+  const text = typeof reason === "string" ? reason.trim().replace(/\s+/g, " ").slice(0, 200) : "";
+  try {
+    await writeJson(
+      `annulments/${claimId}.json`,
+      { claimId, adminId, reason: text, createdAt: new Date().toISOString() } satisfies AnnulmentRecord,
+      { overwrite: false },
+    );
+  } catch (error) {
+    if (error instanceof AlreadyExistsError) throw new AppError("Ese canjeo ya está anulado.");
+    throw error;
+  }
+  const lock = await readJson<{ claimId: string }>(`mvp-pending/${claim.data.userId}.json`);
+  if (lock?.data.claimId === claimId) await remove(`mvp-pending/${claim.data.userId}.json`);
+  bust();
+}
+
+export async function closeMvpVote(adminId: string, claimId: string) {
+  await requireAdmin(adminId);
+  const claim = await readJson<ClaimRecord>(`claims/${claimId}.json`);
+  if (!claim || !isClaim(claim.data) || claim.data.type !== "mvp") throw new AppError("Esa votación no está.", 404);
+  if (claim.data.status !== "pending") throw new AppError("Esa votación ya está cerrada.");
+  claim.data.status = "rejected";
+  claim.data.xpAwarded = 0;
+  claim.data.resolvedAt = new Date().toISOString();
+  await writeJson(`claims/${claimId}.json`, claim.data, { overwrite: true, ifMatch: claim.etag });
+  const lock = await readJson<{ claimId: string }>(`mvp-pending/${claim.data.userId}.json`);
+  if (lock?.data.claimId === claimId) await remove(`mvp-pending/${claim.data.userId}.json`);
+  bust();
+}
+
+export async function adminResetPassword(adminId: string, userId: string, password: unknown) {
+  await requireAdmin(adminId);
+  const row = await mustExisting(userId);
+  row.data.passwordHash = await hash(parsePassword(password, "La nueva contraseña"), 10);
+  await saveUser(row.data, row.etag);
+  bust();
+}
+
+export async function setUserAdmin(actorId: string, userId: string, admin: boolean) {
+  await requireAdmin(actorId);
+  const row = await mustExisting(userId);
+  if (row.data.admin === admin) return;
+  if (!admin) {
+    const snap = await load(true);
+    if (adminCount(snap.users) <= 1) throw new AppError("Tiene que quedar al menos un admin.");
+  }
+  row.data.admin = admin;
+  await saveUser(row.data, row.etag);
+  bust();
+}
+
+export async function removeUser(actorId: string, userId: string) {
+  const actor = await requireAdmin(actorId);
+  if (actor.data.id === userId) throw new AppError("No puedes borrarte a ti. Pide a otro admin que lo haga.");
+  const row = await mustExisting(userId);
+  const snap = await load(true);
+  if (row.data.admin === true && adminCount(snap.users) <= 1) {
+    throw new AppError("No puedes borrar al último admin.");
+  }
+  const partnerId = row.data.relationship?.partnerId;
+  if (partnerId) {
+    const partner = await readJson<UserRecord>(`users/${partnerId}.json`);
+    if (partner && isUser(partner.data) && partner.data.relationship?.partnerId === userId) {
+      partner.data.relationship = null;
+      await saveUser(partner.data, partner.etag);
+    }
+  }
+  for (const claim of snap.claims.filter((claim) => claim.userId === userId)) {
+    for (const path of claim.photoPaths ?? []) await remove(path).catch(() => undefined);
+    await remove(`claims/${claim.id}.json`);
+  }
+  for (const vote of snap.votes) {
+    const claim = snap.claims.find((item) => item.id === vote.claimId);
+    if (vote.voterId === userId || claim?.userId === userId) {
+      await remove(`votes/${vote.claimId}/${vote.voterId}.json`);
+    }
+  }
+  await remove(`mvp-pending/${userId}.json`);
+  if (row.data.avatarPath) await remove(row.data.avatarPath).catch(() => undefined);
+  await remove(`usernames/${row.data.usernameKey}.json`);
+  await remove(`users/${userId}.json`);
+  bust();
 }

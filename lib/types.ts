@@ -11,6 +11,7 @@ export type UserRecord = {
   avatarUrl: string | null;
   avatarPath: string | null;
   createdAt: string;
+  admin?: boolean;
   relationship: { partnerId: string; startedAt: string } | null;
 };
 
@@ -46,6 +47,7 @@ export type PublicUser = {
   id: string;
   username: string;
   avatarUrl: string | null;
+  admin: boolean;
   xp: number;
   level: number;
   rank: RankInfo;
@@ -92,4 +94,25 @@ export type Peer = {
   username: string;
   avatarUrl: string | null;
   taken: boolean;
+};
+
+export type AnnulmentRecord = {
+  claimId: string;
+  adminId: string;
+  reason: string;
+  createdAt: string;
+};
+
+export type AdminClaim = {
+  id: string;
+  userId: string;
+  username: string;
+  type: ActionType;
+  quantity: number;
+  status: ClaimStatus;
+  xpAwarded: number;
+  createdAt: string;
+  sentence: string;
+  photoUrls: string[];
+  annulment: { reason: string; createdAt: string } | null;
 };

@@ -1,0 +1,163 @@
+"use client";
+
+import { useState } from "react";
+import { api } from "@/lib/client";
+import { ACTIONS } from "@/lib/game";
+import type { AdminClaim, PublicUser } from "@/lib/types";
+import { Avatar } from "../avatar";
+import { LoadError, Skeleton } from "../feed";
+import { useGet } from "../use-get";
+
+type Overview = { me: PublicUser; users: PublicUser[]; claims: AdminClaim[] };
+
+export function AdminScreen() {
+  const query = useGet<Overview>("/api/admin");
+  const [reason, setReason] = useState<Record<string, string>>({});
+  const [password, setPassword] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  if (query.loading) return <Skeleton />;
+  if (!query.data) return <LoadError message={query.error ?? "No se ha podido abrir el panel"} onRetry={query.reload} />;
+
+  async function run(key: string, body: Record<string, unknown>) {
+    setBusy(key);
+    setError(null);
+    try {
+      const next = await api<Overview>("/api/admin", { method: "POST", body: JSON.stringify(body) });
+      query.setData(next);
+      setConfirmId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se ha podido guardar");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const { users, claims, me } = query.data;
+
+  return (
+    <>
+      <p className="kicker">Solo admins</p>
+      <h1>Panel admin</h1>
+      <p className="lede">Anula canjeos falsos, cierra un MVP y recupera contraseñas.</p>
+      {error ? (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <section className="section">
+        <h2>Canjeos</h2>
+        {claims.length === 0 ? <p className="meta">Todavía no hay canjeos.</p> : null}
+        <ul className="feed">
+          {claims.map((claim) => (
+            <li key={claim.id} className={claim.annulment ? "is-annulled" : undefined}>
+              <p>{claim.sentence}</p>
+              <p className="meta">
+                {ACTIONS[claim.type].label} · {claim.status === "pending" ? "en votación" : claim.status === "approved" ? "cuenta" : "cerrado"}
+                {claim.annulment ? " · Anulado" : ""}
+                {claim.annulment?.reason ? ` · ${claim.annulment.reason}` : ""}
+              </p>
+              {claim.annulment ? null : (
+                <div className="stack" style={{ marginTop: 10 }}>
+                  <label className="field">
+                    <span>Motivo (opcional)</span>
+                    <input
+                      value={reason[claim.id] ?? ""}
+                      onChange={(event) => setReason((current) => ({ ...current, [claim.id]: event.target.value }))}
+                      maxLength={200}
+                    />
+                  </label>
+                  <div className="vote-actions">
+                    <button
+                      className="btn btn-line"
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void run(claim.id, { action: "annul", claimId: claim.id, reason: reason[claim.id] ?? "" })}
+                    >
+                      {busy === claim.id ? "Anulando…" : "Anular"}
+                    </button>
+                    {claim.type === "mvp" && claim.status === "pending" ? (
+                      <button
+                        className="btn btn-line"
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void run(`close-${claim.id}`, { action: "close", claimId: claim.id })}
+                      >
+                        Cerrar votación
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="section">
+        <h2>Gente</h2>
+        <ul className="feed">
+          {users.map((user) => (
+            <li key={user.id}>
+              <div className="feed-row">
+                <Avatar user={user} size={44} alt="" />
+                <div>
+                  <p>
+                    <strong>{user.username}</strong>
+                    {user.admin ? " · admin" : ""}
+                    {user.id === me.id ? " · tú" : ""}
+                  </p>
+                  <p className="meta">{user.xp} XP</p>
+                </div>
+              </div>
+              <div className="stack" style={{ marginTop: 10 }}>
+                <label className="field">
+                  <span>Nueva contraseña</span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={password[user.id] ?? ""}
+                    onChange={(event) => setPassword((current) => ({ ...current, [user.id]: event.target.value }))}
+                  />
+                </label>
+                <button
+                  className="btn btn-line"
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void run(`pass-${user.id}`, { action: "password", userId: user.id, password: password[user.id] ?? "" })}
+                >
+                  Guardar contraseña
+                </button>
+                <button
+                  className="btn btn-line"
+                  type="button"
+                  disabled={busy !== null || (user.admin && users.filter((item) => item.admin).length <= 1)}
+                  onClick={() => void run(`role-${user.id}`, { action: "role", userId: user.id, admin: !user.admin })}
+                >
+                  {user.admin ? "Quitar admin" : "Hacer admin"}
+                </button>
+                {confirmId === user.id ? (
+                  <button
+                    className="btn btn-line"
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void run(`del-${user.id}`, { action: "delete", userId: user.id })}
+                  >
+                    Confirmar borrado
+                  </button>
+                ) : (
+                  <button className="btn btn-ghost" type="button" disabled={user.id === me.id} onClick={() => setConfirmId(user.id)}>
+                    Borrar cuenta
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}

@@ -14,6 +14,14 @@ function svg(size = 24) {
   };
 }
 
+export function IconShield({ size }: Props) {
+  return (
+    <svg {...svg(size)}>
+      <path d="M12 3 5 6v6c0 4 3 6.5 7 8 4-1.5 7-4 7-8V6z" />
+    </svg>
+  );
+}
+
 export function IconHome({ size }: Props) {
   return (
     <svg {...svg(size)}>
